@@ -84,9 +84,8 @@ int parseRun(const bool extraInfo, const bool doEpoch)
         {
             done = true;
         }
-        else if (num == 0) // wait
+        else if (num == 0) // no data yet
         {
-            SLEEP(5);
             continue;
         }
         if (num > 0)

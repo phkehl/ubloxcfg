@@ -50,18 +50,27 @@ const char *bin2hexHelp(void)
 int bin2hexRun(void)
 {
     ioWriteOutput(false);
-    while (true)
+    uint8_t buf[NUM_WORDS * 4];
+    int size = 0;
+    bool done = false;
+    while (!done)
     {
-        uint8_t buf[NUM_WORDS * 4];
-        const int num = ioReadInput(buf, sizeof(buf));
+        // Collect data for one full line
+        const int num = ioReadInput(&buf[size], (int)sizeof(buf) - size);
         if (num > 0)
         {
-            ioAddOutputHex(buf, num, NUM_WORDS, true);
-            ioWriteOutput(true);
+            size += num;
         }
-        else
+        else if (num < 0) // eof
         {
-            break;
+            done = true;
+        }
+        // Output full line, or last line
+        if ( (size >= (int)sizeof(buf)) || (done && (size > 0)) )
+        {
+            ioAddOutputHex(buf, size, NUM_WORDS, true);
+            ioWriteOutput(true);
+            size = 0;
         }
     }
     return ioWriteOutput(true) ? EXIT_SUCCESS : EXIT_OTHERFAIL;
