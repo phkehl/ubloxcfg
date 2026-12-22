@@ -24,15 +24,20 @@
 #include <stdarg.h>
 #include <fcntl.h>
 #include <limits.h>
+#ifndef _WIN32
+#  include <poll.h>
+#endif
 
 #include "ubloxcfg/ubloxcfg.h"
 
 #include "cfgtool_util.h"
 
 #define INPUT_MAX_LINE_LEN 2000
+#define INPUT_READ_TIMEOUT 100 // [ms]
 
 static char  gInName[PATH_MAX];
 static FILE *gInFile;
+static bool  gInEof;
 int          gInLineNr;
 bool         gOutOverwrite;
 
@@ -50,6 +55,7 @@ void ioSetInput(const char *name, FILE *file)
     snprintf(gInName, sizeof(gInName), "%s", name);
     gInFile = file;
     gInLineNr = 0;
+    gInEof = false;
 }
 
 void ioSetOutput(const char *name, FILE *file, const bool overwrite)
@@ -121,18 +127,65 @@ IO_LINE_t *ioGetNextInputLine(void)
 int ioReadInput(uint8_t *data, const int size)
 {
     int res = 0;
-    if ( (data != NULL) && (size > 0) )
+    if ( (data == NULL) || (size <= 0) )
     {
-        if (feof(gInFile) != 0) // FIXME: why does this flag on /dev/tty... devices?
+        return res;
+    }
+    if (gInEof)
+    {
+        return -1;
+    }
+#ifndef _WIN32
+    // The input must stay in blocking mode, the line reader needs that. A blocking fread() is not good for live
+    // input (pipe, tty), as it waits for a full buffer and the system restarts it after a signal. Therefore, wait
+    // for data with a timeout and then read() what is available. This bypasses the stdio buffer.
+    struct pollfd pfd = { .fd = fileno(gInFile), .events = POLLIN, .revents = 0 };
+    const int num = poll(&pfd, 1, INPUT_READ_TIMEOUT);
+    // Data available, or writer closed
+    if ( (num > 0) && ((pfd.revents & (POLLIN | POLLHUP)) != 0) )
+    {
+        const ssize_t len = read(pfd.fd, data, size);
+        if (len > 0)
         {
+            res = (int)len;
+        }
+        // End of input
+        else if (len == 0)
+        {
+            gInEof = true;
             res = -1;
         }
-        else
+        // Read error
+        else if ( (errno != EINTR) && (errno != EAGAIN) )
         {
-             // TODO: only read as much as is currently available
-            res = fread(data, 1, size, gInFile);
+            WARNING("Failed reading '%s': %s", gInName, strerror(errno));
+            gInEof = true;
+            res = -1;
         }
     }
+    // Bad file descriptor or device error
+    else if (num > 0)
+    {
+        WARNING("Failed reading '%s'", gInName);
+        gInEof = true;
+        res = -1;
+    }
+    // Poll error (signals are okay)
+    else if ( (num < 0) && (errno != EINTR) )
+    {
+        WARNING("Failed reading '%s': %s", gInName, strerror(errno));
+        gInEof = true;
+        res = -1;
+    }
+    // else: timeout or signal, no data yet
+#else
+    res = fread(data, 1, size, gInFile);
+    if ( (res <= 0) && ((feof(gInFile) != 0) || (ferror(gInFile) != 0)) )
+    {
+        gInEof = true;
+        res = -1;
+    }
+#endif
     return res;
 }
 

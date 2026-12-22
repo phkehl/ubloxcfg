@@ -21,7 +21,6 @@
 #include <unistd.h>
 #include <errno.h>
 #include <stdarg.h>
-#include <fcntl.h>
 #include <stdio.h>
 
 #include "ff_debug.h"
@@ -495,18 +494,6 @@ int main(int argc, char **argv)
             gArgs.inName = "-";
             gArgs.inFile = stdin;
             DEBUG("input from stdin");
-#ifndef _WIN32
-            int fd = fileno(gArgs.inFile);
-            const int flags = fcntl(fd, F_GETFL, 0);
-            int r = fcntl(fd, F_SETFL, flags | O_NONBLOCK);
-            if ( ((flags < 0)) || (r < 0) )
-            {
-                WARNING("Failed setting stdin to non-blocking: %s", strerror(errno));
-                res = false;
-            }
-#else
-            // FIXME: for windows?
-#endif
         }
         else if (gArgs.inName[0] == '\0')
         {

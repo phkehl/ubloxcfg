@@ -45,8 +45,29 @@ typedef struct IO_LINE_s
 
 void ioSetOutput(const char *name, FILE *file, const bool overwrite);
 void ioSetInput(const char *name, FILE *file);
+
+/**
+ * @brief Get next useful line from the (text) input
+ *
+ * This blocks until a line is available. It removes comments, leading and trailing whitespace and skips empty lines.
+ *
+ * @returns the line, or NULL at the end of the input
+ */
 IO_LINE_t *ioGetNextInputLine(void);
+
+/**
+ * @brief Read data from the (binary) input
+ *
+ * This waits a short time for data and returns the data that is available. This makes it work for files and also for
+ * live input (pipe, tty). Do not use this and ioGetNextInputLine() on the same input.
+ *
+ * @param[out]  data  Buffer for the data
+ * @param[in]   size  Size of the buffer
+ *
+ * @returns the number of bytes read, 0 if there is no data yet (try again), -1 at the end of the input or on error
+ */
 int  ioReadInput(uint8_t *data, const int size);
+
 void ioOutputStr(const char *fmt, ...);
 void ioAddOutputBin(const uint8_t *data, const int size);
 void ioAddOutputHex(const uint8_t *data, const int size, const int wordsPerLine, const bool ugly);
